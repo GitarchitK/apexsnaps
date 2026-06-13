@@ -12,6 +12,7 @@ export interface UserProfile {
   phoneNumber?: string;
   createdAt: string;
   password?: string; // Client portal access credentials
+  firstLoginChecked?: boolean; // Track if they checked first login password requirement
 }
 
 export interface Package {
@@ -23,6 +24,7 @@ export interface Package {
   features: string[];
   image: string;
   isActive: boolean;
+  isCustom?: boolean;
 }
 
 export interface Booking {
@@ -218,20 +220,60 @@ const initialPackages: Package[] = [
     name: 'AI Generative Booth',
     tagline: 'Next-Gen AI & Vogue Celebrity Filters',
     description: 'Get the iconic flawless skin-smoothing filter or let guests transform into custom character trading cards instantly.',
-    price: 650,
+    price: 0,
     features: [
       'Professional DSLR camera',
       'Unlimited sessions',
       'Custom-designed 4x6 prints',
       'Skin-softening filter',
+      'Generative AI Trading Card designs',
       'Digital sharing',
       'Personal online gallery',
-      'Plain white or black or green backdrop',
+      'Plain white, black or green backdrop',
       'Professional on-site attendant(s)',
       'Free setup within 30 miles of ZIP Code 20171'
     ],
-    image: '/images/wedding_booth.png',
-    isActive: false
+    image: '/images/ai_trading_card.png',
+    isActive: true,
+    isCustom: true
+  },
+  {
+    id: 'corporate-events',
+    name: 'Corporate Events',
+    tagline: 'Customized packages for brand activations',
+    description: 'Customized package based on event requirements. High volume throughput, custom green-screen, corporate branding/logos, and comprehensive analytics.',
+    price: 0,
+    features: [
+      'Customized package based on event requirements',
+      'Proposal prepared after consultation',
+      'High volume throughput & guest flow control',
+      'Custom green-screen & AI background replacement',
+      'Corporate branding, logos & custom wraps',
+      'Data capture & instant sharing analytics',
+      'Free setup within 30 miles of ZIP Code 20171'
+    ],
+    image: '/images/corporate_booth.png',
+    isActive: true,
+    isCustom: true
+  },
+  {
+    id: 'roaming-booth',
+    name: 'Roaming Booth',
+    tagline: 'Mobile handheld photo experience',
+    description: 'An attendant walks around your event capturing photos, GIFs, and Boomerangs. Photos delivered instantly. Suitable for weddings and corporate gatherings.',
+    price: 0,
+    features: [
+      'Mobile photographer service',
+      'Photos, GIFs & Boomerangs delivered instantly',
+      'Suitable for weddings and corporate gatherings',
+      'Perfect for cocktail hours and large spaces',
+      'Digital-only sharing via SMS & Email',
+      'On-site roaming attendant',
+      'Free setup within 30 miles of ZIP Code 20171'
+    ],
+    image: '/images/ai_trading_card.png',
+    isActive: true,
+    isCustom: true
   }
 ];
 
@@ -312,7 +354,7 @@ const defaultSettings: Settings = {
     { id: 'red-carpet', name: 'Red Carpet', price: 25, description: 'Premium red carpet setup ($25–$50).' },
     { id: 'special-backdrop', name: 'Special Backdrops', price: 50, description: 'Specialized backdrop options ($50–$500).' },
     { id: 'props', name: 'Props Pack', price: 25, description: 'Assorted premium props and accessories ($25–$200).' },
-    { id: 'attendant-dropoff', name: 'Attendant (for Drop-off)', price: 25, description: 'On-site helper for drop-off booth operation.' },
+    { id: 'attendant-dropoff', name: 'Attendant (for Drop-off)', price: 20, description: 'On-site helper for drop-off booth operation ($20/hr).' },
     { id: 'backup-power', name: 'Backup Power', price: 50, description: 'Uninterruptible battery backup unit.' },
     { id: 'cellular-hotspot', name: 'Cellular Network (Hotspot)', price: 35, description: 'High-speed 5G mobile hotspot connectivity.' }
   ],
@@ -474,10 +516,10 @@ export const dbAPI = {
       }
       return snap.docs.map(d => ({ id: d.id, ...d.data() } as Package));
     } else {
-      let packages = getStorageItem<Package[]>('apex_packages_v2', initialPackages);
+      let packages = getStorageItem<Package[]>('apex_packages_v3', initialPackages);
       if (packages.length > 0 && !packages.some(p => p.id === 'digital-booth')) {
         packages = initialPackages;
-        setStorageItem('apex_packages_v2', packages);
+        setStorageItem('apex_packages_v3', packages);
       }
       return packages;
     }
@@ -487,10 +529,10 @@ export const dbAPI = {
     if (isConfigValid && db) {
       await setDoc(doc(db, 'packages', pack.id), pack);
     } else {
-      const packages = getStorageItem<Package[]>('apex_packages_v2', initialPackages);
+      const packages = getStorageItem<Package[]>('apex_packages_v3', initialPackages);
       const idx = packages.findIndex(p => p.id === pack.id);
       if (idx !== -1) packages[idx] = pack;
-      setStorageItem('apex_packages_v2', packages);
+      setStorageItem('apex_packages_v3', packages);
     }
   },
 
@@ -1049,6 +1091,14 @@ export const dbAPI = {
       if (s.address === '100 Luxury Avenue, Los Angeles, CA 90028') {
         s.address = '2496 Sycamore Lakes CV, Herndon VA 20171';
         changed = true;
+      }
+      if (s.pricingAddons) {
+        const dropoff = s.pricingAddons.find(a => a.id === 'attendant-dropoff');
+        if (dropoff && (dropoff.price !== 20 || !dropoff.description.includes('$20/hr'))) {
+          dropoff.price = 20;
+          dropoff.description = 'On-site helper for drop-off booth operation ($20/hr).';
+          changed = true;
+        }
       }
       return s;
     };

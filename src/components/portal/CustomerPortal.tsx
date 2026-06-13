@@ -12,6 +12,12 @@ import { auth, isConfigValid } from '../../lib/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import FlippingLoader from '../shared/FlippingLoader';
 
+const isCustomPackage = (name?: string): boolean => {
+  if (!name) return false;
+  const lowercaseName = name.toLowerCase();
+  return lowercaseName.includes('custom') || lowercaseName.includes('corporate') || lowercaseName.includes('roaming') || lowercaseName.includes('generative') || lowercaseName.includes('glam');
+};
+
 const getPackageSpecificTerms = (packageId: string): string[] => {
   switch (packageId) {
     case 'digital-booth':
@@ -350,6 +356,10 @@ export default function CustomerPortal() {
   const [loadingMessage, setLoadingMessage] = useState("Syncing with database...");
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showFirstTimePasswordModal, setShowFirstTimePasswordModal] = useState(false);
+  const [newPasswordVal, setNewPasswordVal] = useState('');
+  const [confirmPasswordVal, setConfirmPasswordVal] = useState('');
+  const [passwordError, setPasswordError] = useState('');
   const [activeTab, setActiveTab] = useState<'dashboard' | 'bookings' | 'invoices' | 'payments' | 'profile' | 'support'>('dashboard');
   const [systemSettings, setSystemSettings] = useState<Settings | null>(null);
   
@@ -387,6 +397,73 @@ export default function CustomerPortal() {
     }
   }, []);
   
+  useEffect(() => {
+    if (user && !user.firstLoginChecked) {
+      setShowFirstTimePasswordModal(true);
+    } else {
+      setShowFirstTimePasswordModal(false);
+    }
+  }, [user]);
+
+  const handleUpdateFirstTimePassword = async (e: React.FormEvent, skip: boolean) => {
+    e.preventDefault();
+    if (!user) return;
+
+    if (!skip) {
+      if (!newPasswordVal.trim()) {
+        setPasswordError("Password cannot be empty.");
+        setTimeout(() => {
+          const el = document.getElementById("first-time-new-password");
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus();
+          }
+        }, 50);
+        return;
+      }
+      if (newPasswordVal !== confirmPasswordVal) {
+        setPasswordError("Passwords do not match.");
+        setTimeout(() => {
+          const el = document.getElementById("first-time-confirm-password");
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus();
+          }
+        }, 50);
+        return;
+      }
+    }
+
+    setIsLoading(true);
+    setLoadingMessage("Updating portal security settings...");
+    try {
+      const updatedProfile: UserProfile = {
+        ...user,
+        firstLoginChecked: true,
+        ...(!skip ? { password: newPasswordVal } : {})
+      };
+
+      if (!skip && isConfigValid && auth && auth.currentUser) {
+        try {
+          const { updatePassword } = await import('firebase/auth');
+          await updatePassword(auth.currentUser, newPasswordVal);
+        } catch (authErr) {
+          console.warn("Could not update Firebase Auth password, proceeding with DB update:", authErr);
+        }
+      }
+
+      await dbAPI.saveUserProfile(updatedProfile);
+      handleSetUser(updatedProfile);
+      setShowFirstTimePasswordModal(false);
+      alert(skip ? "Welcome! Your password was kept as is." : "Password updated successfully!");
+    } catch (err) {
+      console.error("Error updating first-time password:", err);
+      setPasswordError("Failed to update password. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   // Data States
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -765,6 +842,76 @@ export default function CustomerPortal() {
     <div className="w-full h-full flex flex-row items-stretch bg-[#F8F9FA] text-zinc-800 font-sans antialiased relative overflow-hidden">
       {isLoading && <FlippingLoader message={loadingMessage} />}
       
+      {showFirstTimePasswordModal && user && (
+        <div className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-md flex items-center justify-center p-4 md:p-8 overflow-y-auto animate-in fade-in duration-300">
+          <div className="w-full max-w-md bg-white rounded-3xl p-8 border border-zinc-200 shadow-2xl relative overflow-hidden text-left">
+            <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#7C6FF7]/35 to-transparent"></div>
+            
+            <div className="text-center mb-6">
+              <div className="w-12 h-12 rounded-2xl bg-violet-50 flex items-center justify-center text-violet-600 mx-auto mb-4 border border-violet-100 shadow-sm">
+                <Lock className="w-6 h-6 stroke-[1.5]" />
+              </div>
+              <h3 className="text-xl font-black text-zinc-955 uppercase tracking-wider font-display">First-Time Security Check</h3>
+              <p className="text-zinc-500 text-xs mt-2 leading-relaxed">
+                As this is your first time logging into the client portal, you can change your password for extra security or keep your current password as it is.
+              </p>
+            </div>
+
+            <form onSubmit={(e) => handleUpdateFirstTimePassword(e, false)} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[10px] text-zinc-500 uppercase tracking-[2px] font-bold">New Password</label>
+                <input 
+                  id="first-time-new-password"
+                  type="password" 
+                  value={newPasswordVal}
+                  onChange={e => {
+                    setNewPasswordVal(e.target.value);
+                    setPasswordError('');
+                  }}
+                  placeholder="Enter new password" 
+                  className={`w-full bg-white border border-zinc-200 hover:border-zinc-300 rounded-xl px-4 py-2.5 text-xs text-zinc-900 focus:outline-none focus:border-[#7C6FF7] focus:ring-2 focus:ring-[#7C6FF7]/10 transition-all placeholder-zinc-400 ${passwordError && (!newPasswordVal.trim() || newPasswordVal !== confirmPasswordVal) ? 'invalid-highlight' : ''}`}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[10px] text-zinc-500 uppercase tracking-[2px] font-bold">Confirm New Password</label>
+                <input 
+                  id="first-time-confirm-password"
+                  type="password" 
+                  value={confirmPasswordVal}
+                  onChange={e => {
+                    setConfirmPasswordVal(e.target.value);
+                    setPasswordError('');
+                  }}
+                  placeholder="Confirm new password" 
+                  className={`w-full bg-white border border-zinc-200 hover:border-zinc-300 rounded-xl px-4 py-2.5 text-xs text-zinc-900 focus:outline-none focus:border-[#7C6FF7] focus:ring-2 focus:ring-[#7C6FF7]/10 transition-all placeholder-zinc-400 ${passwordError && (!confirmPasswordVal.trim() || newPasswordVal !== confirmPasswordVal) ? 'invalid-highlight' : ''}`}
+                />
+              </div>
+
+              {passwordError && (
+                <p className="text-red-500 text-[11px] font-bold mt-1 leading-tight">{passwordError}</p>
+              )}
+
+              <div className="flex flex-col gap-2.5 mt-2">
+                <button 
+                  type="submit" 
+                  className="w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-bold uppercase tracking-[2px] py-3.5 rounded-xl transition-all duration-300 shadow-md hover:shadow-lg active:scale-95 cursor-pointer border-none"
+                >
+                  Change Password
+                </button>
+                <button 
+                  type="button" 
+                  onClick={(e) => handleUpdateFirstTimePassword(e, true)}
+                  className="w-full bg-zinc-100 hover:bg-zinc-150 text-zinc-755 text-xs font-bold uppercase tracking-[2px] py-3.5 rounded-xl transition-all duration-300 cursor-pointer border-none"
+                >
+                  Keep Current Password
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      
       {/* Styles injector for custom animations & pulse ring indicators in light theme */}
       <style dangerouslySetInnerHTML={{ __html: `
         @keyframes pulse-ring {
@@ -1098,7 +1245,7 @@ export default function CustomerPortal() {
                             <div className="flex flex-col md:items-end">
                               <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider leading-none mb-1.5">Total Price</span>
                               <span className={`text-xl md:text-2xl font-black font-display tracking-tight leading-none ${priceColorClass}`}>
-                                {formatCurrency(bk.totalPrice)}
+                                {isCustomPackage(bk.packageName) ? "Custom Quote" : formatCurrency(bk.totalPrice)}
                               </span>
                             </div>
 
@@ -1188,7 +1335,9 @@ export default function CustomerPortal() {
                         </div>
                         
                         <div className="text-right ml-auto md:ml-0 self-start md:self-center">
-                          <span className="text-3xl font-black text-emerald-600 font-display tracking-tight">{formatCurrency(bk.totalPrice)}</span>
+                          <span className="text-3xl font-black text-emerald-600 font-display tracking-tight">
+                            {isCustomPackage(bk.packageName) ? "Custom Quote" : formatCurrency(bk.totalPrice)}
+                          </span>
                         </div>
                       </div>
                       
@@ -1513,7 +1662,9 @@ export default function CustomerPortal() {
                   <div className="flex justify-between items-center border-t border-zinc-155 pt-4 mt-2">
                     <div className="flex flex-col">
                       <span className="text-[10px] text-zinc-400 uppercase tracking-wider font-bold">Total Cost</span>
-                      <span className="text-xl font-display font-black text-emerald-600">{formatCurrency(bk.totalPrice)}</span>
+                      <span className="text-xl font-display font-black text-emerald-600">
+                        {isCustomPackage(bk.packageName) ? "Custom Quote" : formatCurrency(bk.totalPrice)}
+                      </span>
                     </div>
 
                     <div className="flex gap-2.5">
@@ -1558,6 +1709,14 @@ export default function CustomerPortal() {
                     <span className="text-[9px] text-slate-400 mt-0.5">Select "Save as PDF" to download</span>
                   </div>
                   <div className="flex gap-3">
+                    {balance > 0 && !isCustomPackage(booking?.packageName || inv.packageName) && (
+                      <button 
+                        onClick={() => handlePayInvoice(inv.id, balance)}
+                        className="px-4 py-2 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white rounded-xl transition-colors cursor-pointer text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-md border-none"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" /> Pay Balance ({formatCurrency(balance)})
+                      </button>
+                    )}
                     <button 
                       onClick={() => window.print()}
                       className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-xl border border-slate-200 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider"
@@ -1715,10 +1874,10 @@ export default function CustomerPortal() {
                                 </td>
                                 <td className="py-4 px-2 text-right font-semibold text-zinc-900 align-top">1</td>
                                 <td className="py-4 px-2 text-right text-zinc-700 font-display align-top">
-                                  {formatCurrency(subtotal - (booking?.addOns.reduce((sum, a) => sum + a.price, 0) || 0))}
+                                  {isCustomPackage(booking?.packageName || inv.packageName) ? "Custom Quote" : formatCurrency(subtotal - (booking?.addOns.reduce((sum, a) => sum + a.price, 0) || 0))}
                                 </td>
                                 <td className="py-4 px-2 text-right font-bold text-zinc-955 font-display align-top">
-                                  {formatCurrency(subtotal - (booking?.addOns.reduce((sum, a) => sum + a.price, 0) || 0))} T
+                                  {isCustomPackage(booking?.packageName || inv.packageName) ? "Custom Quote" : formatCurrency(subtotal - (booking?.addOns.reduce((sum, a) => sum + a.price, 0) || 0))}
                                 </td>
                               </tr>
                               
@@ -1752,9 +1911,11 @@ export default function CustomerPortal() {
                         <div className="col-span-5 flex flex-col gap-2.5 text-right text-zinc-600">
                           <div className="flex justify-between border-b border-zinc-100 pb-1.5">
                             <span>Subtotal</span>
-                            <span className="font-semibold text-zinc-900 font-display">{formatCurrency(subtotal)}</span>
+                            <span className="font-semibold text-zinc-900 font-display">
+                              {isCustomPackage(booking?.packageName || inv.packageName) ? "Custom Quote" : formatCurrency(subtotal)}
+                            </span>
                           </div>
-                          {taxAmount > 0 && (
+                          {taxAmount > 0 && !isCustomPackage(booking?.packageName || inv.packageName) && (
                             <div className="flex justify-between border-b border-zinc-100 pb-1.5">
                               <span>Tax ({formatCurrency(subtotal)} × {taxRate.toFixed(1)}%)</span>
                               <span className="font-semibold text-zinc-900 font-display">{formatCurrency(taxAmount)}</span>
@@ -1763,7 +1924,7 @@ export default function CustomerPortal() {
                           <div className="flex justify-between pt-1">
                             <span className="text-xs font-black text-zinc-900 uppercase tracking-wider">Total Cost</span>
                             <span className="text-sm font-black text-zinc-955 font-display border-b-2 border-double border-zinc-350 pb-0.5">
-                              {formatCurrency(inv.amountDue)}
+                              {isCustomPackage(booking?.packageName || inv.packageName) ? "Custom Quote" : formatCurrency(inv.amountDue)}
                             </span>
                           </div>
                           
@@ -1774,10 +1935,21 @@ export default function CustomerPortal() {
                             </div>
                           )}
                           {balance > 0 && (
-                            <div className="flex justify-between text-zinc-900 pt-1 font-bold text-xs">
-                              <span>Balance Due:</span>
-                              <span className="font-bold font-display text-[#007AFF]">{formatCurrency(balance)}</span>
-                            </div>
+                            <>
+                              <div className="flex justify-between text-zinc-900 pt-1 font-bold text-xs">
+                                <span>Balance Due:</span>
+                                <span className="font-bold font-display text-[#007AFF]">{formatCurrency(balance)}</span>
+                              </div>
+                              <div className="pt-2 no-print">
+                                <button
+                                  type="button"
+                                  onClick={() => handlePayInvoice(inv.id, balance)}
+                                  className="w-full py-2.5 px-4 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-[11px] font-bold uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md flex items-center justify-center gap-1.5 border-none"
+                                >
+                                  <CreditCard className="w-4 h-4" /> Pay Balance Now
+                                </button>
+                              </div>
+                            </>
                           )}
                         </div>
                       </div>

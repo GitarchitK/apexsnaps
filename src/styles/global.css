@@ -532,3 +532,13 @@ div[class*="bg-primary"][class*="blur-"] {
 div[class*="bg-accent"][class*="blur-"] {
   background: radial-gradient(circle, rgba(239, 68, 68, 0.05) 0%, rgba(239, 68, 68, 0) 70%) !important;
 }
+
+/* --- INVALID FORM ELEMENTS HIGHLIGHTING --- */
+.invalid-highlight,
+.invalid-highlight-native {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.25) !important;
+  background-color: rgba(239, 68, 68, 0.03) !important;
+  outline: none !important;
+  transition: all 0.2s ease-in-out;
+}

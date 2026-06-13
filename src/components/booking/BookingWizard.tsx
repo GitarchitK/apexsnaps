@@ -345,6 +345,7 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
   const [endTime, setEndTime] = useState<string>('8:00 PM');
   const [durationHours, setDurationHours] = useState<number>(3);
   const [selectedAddons, setSelectedAddons] = useState<AddOn[]>([]);
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   
   // Contact States
   const [contactName, setContactName] = useState('');
@@ -554,7 +555,12 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
   const extraHours = Math.max(0, durationHours - baseHours);
   const extraHoursPrice = extraHours * 50;
 
-  const addonsPrice = selectedAddons.reduce((sum, addon) => sum + addon.price, 0);
+  const addonsPrice = selectedAddons.reduce((sum, addon) => {
+    if (addon.id === 'attendant-dropoff') {
+      return sum + (addon.price * durationHours);
+    }
+    return sum + addon.price;
+  }, 0);
   const subtotal = basePrice + extraHoursPrice + addonsPrice;
   const discountVal = appliedPromo
     ? (appliedPromo.discountType === 'percentage'
@@ -650,27 +656,67 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
   // Navigations
   const handleNextStep = () => {
     if (step === 1) {
-      if (!selectedDate || !startTime || !venueName || !venueStreet || !venueZip || !venueCity || !venueState || !contactName || !customerEmail || !customerPhone) {
-        alert("Please fill in all required Event & Contact Details fields.");
+      const missingFields = [];
+      if (!selectedDate) missingFields.push('wizard-date');
+      if (!startTime) missingFields.push('wizard-time');
+      if (!venueName) missingFields.push('wizard-venue-name');
+      if (!venueStreet) missingFields.push('wizard-street');
+      if (!venueZip) missingFields.push('wizard-zip');
+      if (!venueCity) missingFields.push('wizard-city');
+      if (!venueState) missingFields.push('wizard-state');
+      if (!contactName) missingFields.push('wizard-contact-name');
+      if (!customerEmail) missingFields.push('wizard-email');
+      if (!customerPhone) missingFields.push('wizard-phone');
+
+      if (missingFields.length > 0) {
+        setAttemptedSubmit(true);
+        const firstMissingId = missingFields[0];
+        setTimeout(() => {
+          const el = document.getElementById(firstMissingId);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus();
+          }
+        }, 50);
         return;
       }
       if (!isValidCoverageZip(venueZip)) {
-        alert("We do not currently service this area. Please enter a valid coverage area zip code.");
+        setAttemptedSubmit(true);
+        setTimeout(() => {
+          const el = document.getElementById('wizard-zip');
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus();
+          }
+        }, 50);
         return;
       }
-      if (durationHours < 3) {
-        alert("Rental duration must be at least 3 hours.");
-        return;
-      }
-      if (isDateBooked(selectedDate)) {
-        alert("The selected date is already booked. Please choose another date.");
+      if (selectedDate && isDateBooked(selectedDate)) {
+        setAttemptedSubmit(true);
+        setTimeout(() => {
+          const el = document.getElementById('wizard-date');
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus();
+          }
+        }, 50);
         return;
       }
     }
-    if (step === 2 && !selectedPackage) {
-      alert("Please select a package activation booth.");
-      return;
+    if (step === 2) {
+      if (!selectedPackage) {
+        setAttemptedSubmit(true);
+        setTimeout(() => {
+          const el = document.getElementById('wizard-packages-container');
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus();
+          }
+        }, 50);
+        return;
+      }
     }
+    setAttemptedSubmit(false);
     setStep(step + 1);
   };
 
@@ -681,7 +727,15 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
   const handleSubmitBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!signatureName.trim() || !termsAccepted) {
-      alert("Please type your name and accept the rental agreement to confirm your reservation.");
+      setAttemptedSubmit(true);
+      const firstId = !signatureName.trim() ? "wizard-signature" : "wizard-terms-checkbox";
+      setTimeout(() => {
+        const el = document.getElementById(firstId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus();
+        }
+      }, 50);
       return;
     }
     
@@ -739,7 +793,11 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
         venueAddress: fullVenueAddr,
         packageId: selectedPackage?.id || '',
         packageName: selectedPackage?.name || '',
-        addOns: selectedAddons.map(a => ({ id: a.id, name: a.name, price: a.price })),
+        addOns: selectedAddons.map(a => ({ 
+          id: a.id, 
+          name: a.name, 
+          price: a.id === 'attendant-dropoff' ? a.price * durationHours : a.price 
+        })),
         totalPrice,
         subtotal,
         tax: taxAmount,
@@ -832,10 +890,22 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                 <span>Packages</span>
                 <ChevronDown className="w-3 h-3 text-slate-400 transition-transform duration-300 group-hover:rotate-180" />
               </a>
-              <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 w-44 bg-white border border-slate-200/60 rounded-2xl p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 shadow-lg flex flex-col gap-1 z-50 text-left normal-case">
+              <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 w-48 bg-white border border-slate-200/60 rounded-2xl p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 shadow-lg flex flex-col gap-1 z-50 text-left normal-case">
                 <a href="/packages/digital-booth" className="px-3 py-1.5 rounded-lg hover:bg-slate-50 text-[11px] text-slate-500 hover:text-slate-900 transition-all font-bold">Digital Booth</a>
                 <a href="/packages/premium-booth" className="px-3 py-1.5 rounded-lg hover:bg-slate-50 text-[11px] text-slate-500 hover:text-slate-900 transition-all font-bold">DSLR Booth</a>
                 <a href="/packages/360-booth" className="px-3 py-1.5 rounded-lg hover:bg-slate-50 text-[11px] text-slate-500 hover:text-slate-900 transition-all font-bold">360 Video Booth</a>
+                <a href="/packages/glam-ai-booth" className="px-3 py-1.5 rounded-lg hover:bg-slate-50 text-[11px] text-slate-500 hover:text-slate-900 transition-all font-bold flex items-center justify-between">
+                  <span>AI Generative Booth</span>
+                  <span className="text-[8px] bg-slate-100 text-slate-500 px-1 py-0.2 rounded font-extrabold uppercase">Custom</span>
+                </a>
+                <a href="/packages/corporate-events" className="px-3 py-1.5 rounded-lg hover:bg-slate-50 text-[11px] text-slate-500 hover:text-slate-900 transition-all font-bold flex items-center justify-between">
+                  <span>Corporate Events</span>
+                  <span className="text-[8px] bg-slate-100 text-slate-500 px-1 py-0.2 rounded font-extrabold uppercase">Custom</span>
+                </a>
+                <a href="/packages/roaming-booth" className="px-3 py-1.5 rounded-lg hover:bg-slate-50 text-[11px] text-slate-500 hover:text-slate-900 transition-all font-bold flex items-center justify-between">
+                  <span>Roaming Booth</span>
+                  <span className="text-[8px] bg-slate-100 text-slate-500 px-1 py-0.2 rounded font-extrabold uppercase">Custom</span>
+                </a>
               </div>
             </div>
 
@@ -883,17 +953,10 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
             </div>
 
             {/* Contact */}
-            <div className="relative group py-2">
-              <a href="/contact" className="hover:text-slate-900 transition-colors duration-200 flex items-center gap-1 cursor-pointer">
-                <span>Contact</span>
-                <ChevronDown className="w-3 h-3 text-slate-400 transition-transform duration-300 group-hover:rotate-180" />
+            <div className="relative py-2">
+              <a href="/contact" className="hover:text-slate-900 transition-colors duration-200 cursor-pointer">
+                Contact
               </a>
-              <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 w-44 bg-white border border-slate-200/60 rounded-2xl p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 shadow-lg flex flex-col gap-1 z-50 text-left normal-case">
-                <a href="/contact" className="px-3 py-1.5 rounded-lg hover:bg-slate-50 text-[11px] text-slate-500 hover:text-slate-900 transition-all font-bold">Inquiry Form</a>
-                <a href="/contact" className="px-3 py-1.5 rounded-lg hover:bg-slate-50 text-[11px] text-slate-500 hover:text-slate-900 transition-all font-bold">Live Chat</a>
-                <a href="/contact" className="px-3 py-1.5 rounded-lg hover:bg-slate-50 text-[11px] text-slate-500 hover:text-slate-900 transition-all font-bold">Call Helpline</a>
-                <a href="mailto:info@apexsnaps.com" className="px-3 py-1.5 rounded-lg hover:bg-slate-50 text-[11px] text-slate-500 hover:text-slate-900 transition-all font-bold">Email Helpline</a>
-              </div>
             </div>
           </div>
           {/* Socials & Contacts */}
@@ -1115,15 +1178,22 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                             <label className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Event Date *</label>
                             <div className="relative">
                               <input 
+                                id="wizard-date"
                                 type="text"
                                 readOnly
                                 value={selectedDate ? formatDateDisplay(selectedDate) : ''}
                                 onClick={() => setShowCalendar(!showCalendar)}
                                 placeholder="Select date" 
-                                className="w-full bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all cursor-pointer pr-10"
+                                className={`w-full bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all cursor-pointer pr-10 ${attemptedSubmit && (!selectedDate || isDateBooked(selectedDate)) ? 'invalid-highlight' : ''}`}
                               />
                               <CalendarIcon className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
                             </div>
+
+                            {selectedDate && isDateBooked(selectedDate) && (
+                              <p className="text-[9.5px] text-red-655 font-semibold mt-0.5">
+                                This date is already booked. Please choose another date.
+                              </p>
+                            )}
 
                             {/* Popup Calendar Dropdown */}
                             {showCalendar && (
@@ -1145,9 +1215,10 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                             <label className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Start Time *</label>
                             <div className="relative">
                               <select
+                                id="wizard-time"
                                 value={startTime}
                                 onChange={e => setStartTime(e.target.value)}
-                                className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 focus:outline-none transition-all appearance-none cursor-pointer"
+                                className={`w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 focus:outline-none transition-all appearance-none cursor-pointer ${attemptedSubmit && !startTime ? 'invalid-highlight' : ''}`}
                               >
                                 {TWENTY_FOUR_HOURS.map(time => (
                                   <option key={time} value={time} className="bg-white text-slate-800">{time}</option>
@@ -1210,11 +1281,12 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                           <div className="flex flex-col gap-1 col-span-1 md:col-span-2">
                             <label className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Event Location *</label>
                             <input 
+                              id="wizard-venue-name"
                               type="text" 
                               value={venueName} 
                               onChange={e => setVenueName(e.target.value)}
                               placeholder="Venue name" 
-                              className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
+                              className={`w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all ${attemptedSubmit && !venueName ? 'invalid-highlight' : ''}`}
                             />
                           </div>
 
@@ -1222,12 +1294,13 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                           <div className="flex flex-col gap-1 col-span-1 md:col-span-3 relative">
                             <label className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Landmark / Street Address *</label>
                             <input 
+                              id="wizard-street"
                               type="text" 
                               value={venueStreet} 
                               onChange={e => setVenueStreet(e.target.value)}
                               onBlur={handleStreetBlur}
                               placeholder="e.g. 123 Main St or Landmark" 
-                              className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
+                              className={`w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all ${attemptedSubmit && !venueStreet ? 'invalid-highlight' : ''}`}
                             />
                             {showAddressSuggestions && addressSuggestions.length > 0 && (
                               <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto overflow-x-hidden">
@@ -1261,11 +1334,12 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                               </button>
                             </div>
                             <input 
+                              id="wizard-zip"
                               type="text" 
                               value={venueZip} 
                               onChange={e => setVenueZip(e.target.value)}
                               placeholder="20171" 
-                              className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
+                              className={`w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all ${attemptedSubmit && (!venueZip || !isValidCoverageZip(venueZip)) ? 'invalid-highlight' : ''}`}
                             />
                           </div>
 
@@ -1273,11 +1347,12 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                           <div className="flex flex-col gap-1 col-span-1">
                             <label className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">City *</label>
                             <input 
+                              id="wizard-city"
                               type="text" 
                               value={venueCity} 
                               onChange={e => setVenueCity(e.target.value)}
                               placeholder="McLean" 
-                              className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
+                              className={`w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all ${attemptedSubmit && !venueCity ? 'invalid-highlight' : ''}`}
                             />
                           </div>
 
@@ -1286,9 +1361,10 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                             <label className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">State *</label>
                             <div className="relative">
                               <select
+                                id="wizard-state"
                                 value={venueState}
                                 onChange={e => setVenueState(e.target.value)}
-                                className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 focus:outline-none transition-all appearance-none cursor-pointer"
+                                className={`w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 focus:outline-none transition-all appearance-none cursor-pointer ${attemptedSubmit && !venueState ? 'invalid-highlight' : ''}`}
                               >
                                 <option value="" className="bg-white text-slate-400">Select State</option>
                                 {STATE_CODES.map(code => (
@@ -1305,11 +1381,12 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                           <div className="flex flex-col gap-1 col-span-1">
                             <label className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Contact Name *</label>
                             <input 
+                              id="wizard-contact-name"
                               type="text" 
                               value={contactName} 
                               onChange={e => handleContactNameChange(e.target.value)}
                               placeholder="Your full name" 
-                              className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
+                              className={`w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all ${attemptedSubmit && !contactName ? 'invalid-highlight' : ''}`}
                             />
                           </div>
 
@@ -1317,11 +1394,12 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                           <div className="flex flex-col gap-1 col-span-1">
                             <label className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Email Address *</label>
                             <input 
+                              id="wizard-email"
                               type="email" 
                               value={customerEmail} 
                               onChange={e => setCustomerEmail(e.target.value)}
                               placeholder="youremail@example.com" 
-                              className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
+                              className={`w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all ${attemptedSubmit && !customerEmail ? 'invalid-highlight' : ''}`}
                             />
                           </div>
 
@@ -1329,11 +1407,12 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                           <div className="flex flex-col gap-1 col-span-1">
                             <label className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Phone Number *</label>
                             <input 
+                              id="wizard-phone"
                               type="tel" 
                               value={customerPhone} 
                               onChange={e => setCustomerPhone(e.target.value)}
                               placeholder="(201) 555-0123" 
-                              className="w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
+                              className={`w-full bg-white border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition-all ${attemptedSubmit && !customerPhone ? 'invalid-highlight' : ''}`}
                             />
                           </div>
 
@@ -1418,11 +1497,22 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                       </div>
 
                       {/* Grid cards wrapper */}
-                      <div className="my-1">
+                      <div 
+                        id="wizard-packages-container" 
+                        tabIndex={-1} 
+                        className={`my-1 p-2.5 rounded-2xl border transition-all focus:outline-none ${
+                          attemptedSubmit && !selectedPackage 
+                            ? 'border-red-500/50 bg-red-50/5 ring-2 ring-red-500/10' 
+                            : 'border-transparent'
+                        }`}
+                      >
+                        {attemptedSubmit && !selectedPackage && (
+                          <p className="text-[10px] text-red-655 font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                            <span>⚠</span> Please select a package activation booth below to continue
+                          </p>
+                        )}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                          {packages
-                            .filter(pkg => eventType !== 'Wedding' || pkg.id === 'digital-booth' || pkg.id === 'premium-booth')
-                            .map((pkg) => (
+                          {packages.map((pkg) => (
                               <div 
                                 key={pkg.id} 
                                 onClick={() => setSelectedPackage(pkg)}
@@ -1438,8 +1528,11 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                                 </div>
                                 <div>
                                   <div className="flex justify-between items-start gap-1.5 mb-0.5">
-                                    <h4 className="font-bold text-slate-800 text-xs font-display uppercase tracking-wider leading-tight">
-                                      {pkg.name}
+                                    <h4 className="font-bold text-slate-800 text-xs font-display uppercase tracking-wider leading-tight flex items-center gap-1.5 flex-wrap">
+                                      <span>{pkg.name}</span>
+                                      {pkg.isCustom && (
+                                        <span className="text-[7.5px] bg-blue-50 text-blue-600 px-1 py-0.2 rounded font-extrabold uppercase border border-blue-200">Custom</span>
+                                      )}
                                     </h4>
                                     <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
                                       selectedPackage?.id === pkg.id 
@@ -1458,7 +1551,9 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                               <div className="border-t border-slate-200/60 pt-1.5 mt-auto">
                                 <div className="flex justify-between items-baseline mb-0.5">
                                   <span className="text-[9px] text-blue-600 font-black uppercase tracking-wider">FEATURES</span>
-                                  <span className="text-xs font-black text-amber-700 font-mono">{formatCurrency(pkg.price)}</span>
+                                  <span className="text-xs font-black text-amber-700 font-mono">
+                                    {pkg.isCustom ? "Custom Quote" : formatCurrency(pkg.price)}
+                                  </span>
                                 </div>
                                 {pkg.features && pkg.features.length > 0 && (
                                   <ul className="flex flex-col gap-0.5 text-[9.5px] text-slate-500 font-medium leading-tight">
@@ -1540,7 +1635,12 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                                   </div>
                                 </div>
                                 <div className="flex flex-col items-end gap-1.5 shrink-0">
-                                  <span className="text-amber-700 font-bold text-xs font-mono">+{formatCurrency(addon.price)}</span>
+                                  <span className="text-amber-700 font-bold text-xs font-mono text-right">
+                                    {addon.id === 'attendant-dropoff' 
+                                      ? `+${formatCurrency(addon.price)}/hr (Total: ${formatCurrency(addon.price * durationHours)})`
+                                      : `+${formatCurrency(addon.price)}`
+                                    }
+                                  </span>
                                   <span className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
                                     isSelected 
                                       ? 'border-blue-500 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white' 
@@ -1620,9 +1720,9 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                                   </div>
                                 </td>
                                 <td className="py-2 px-2 text-center font-bold text-xs">1</td>
-                                <td className="py-2 px-2 text-right text-slate-500 font-mono">{formatCurrency(basePrice + extraHoursPrice)}</td>
+                                <td className="py-2 px-2 text-right text-slate-500 font-mono">{selectedPackage?.isCustom ? 'Custom Quote' : formatCurrency(basePrice + extraHoursPrice)}</td>
                                 <td className="py-2 pl-2 text-right font-bold text-xs font-mono">
-                                  {formatCurrency(basePrice + extraHoursPrice)}
+                                  {selectedPackage?.isCustom ? 'Custom Quote' : formatCurrency(basePrice + extraHoursPrice)}
                                 </td>
                               </tr>
                               
@@ -1643,9 +1743,13 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                                     </div>
                                     <div className="text-[11px] text-slate-500 mt-0.5 leading-relaxed font-sans">{addon.description}</div>
                                   </td>
-                                  <td className="py-2 px-2 text-center font-bold text-xs">1</td>
+                                  <td className="py-2 px-2 text-center font-bold text-xs">
+                                    {addon.id === 'attendant-dropoff' ? `${durationHours} hrs` : '1'}
+                                  </td>
                                   <td className="py-2 px-2 text-right text-slate-500 font-mono">{formatCurrency(addon.price)}</td>
-                                  <td className="py-2 pl-2 text-right font-bold text-xs font-mono">{formatCurrency(addon.price)}</td>
+                                  <td className="py-2 pl-2 text-right font-bold text-xs font-mono">
+                                    {formatCurrency(addon.id === 'attendant-dropoff' ? addon.price * durationHours : addon.price)}
+                                  </td>
                                 </tr>
                               ))}
 
@@ -1653,7 +1757,9 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                               <tr className="border-t border-slate-200">
                                 <td colSpan={2} className="py-1"></td>
                                 <td className="py-1 text-right text-slate-500 font-bold uppercase text-[10px] tracking-wider">Subtotal</td>
-                                <td className="py-1 pl-2 text-right font-bold text-xs font-mono">{formatCurrency(subtotal)}</td>
+                                <td className="py-1 pl-2 text-right font-bold text-xs font-mono">
+                                  {selectedPackage?.isCustom ? 'Custom Quote' : formatCurrency(subtotal)}
+                                </td>
                               </tr>
                               
                               {discountVal > 0 && (
@@ -1680,7 +1786,7 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                                 <td colSpan={2} className="py-1.5"></td>
                                 <td className="py-1.5 text-right text-slate-800 font-black uppercase text-xs tracking-wider">Total</td>
                                 <td className="py-1.5 pl-2 text-right font-black text-blue-650 text-sm border-b-2 border-double border-blue-500/25 font-mono">
-                                  {formatCurrency(totalPrice)}
+                                  {selectedPackage?.isCustom ? 'Custom Quote' : formatCurrency(totalPrice)}
                                 </td>
                               </tr>
                             </tbody>
@@ -1748,18 +1854,27 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                             Type your full name to serve as your electronic signature *
                           </label>
                           <input 
+                            id="wizard-signature"
                             type="text" 
                             value={signatureName}
                             onChange={e => setSignatureName(e.target.value)}
                             placeholder="Sign here"
-                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-1.5 text-blue-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 transition-all placeholder-slate-400 shadow-sm"
+                            className={`w-full bg-white border border-slate-200 rounded-xl px-3.5 py-1.5 text-blue-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 transition-all placeholder-slate-400 shadow-sm ${attemptedSubmit && !signatureName.trim() ? 'invalid-highlight' : ''}`}
                             style={{ fontFamily: "'Brush Script MT', 'Great Vibes', 'Pacifico', cursive", fontSize: '1.25rem' }}
                           />
                         </div>
 
                         {/* Agreement checkbox */}
-                        <label className="flex items-center gap-2 mt-1 text-[11px] text-slate-600 cursor-pointer select-none font-medium">
+                        <label 
+                          id="wizard-terms-container"
+                          className={`flex items-center gap-2 mt-1 text-[11px] text-slate-600 cursor-pointer select-none font-medium p-1 rounded-lg transition-all ${
+                            attemptedSubmit && !termsAccepted 
+                              ? 'text-red-655 bg-red-50/10 ring-2 ring-red-500/10' 
+                              : ''
+                          }`}
+                        >
                           <input 
+                            id="wizard-terms-checkbox"
                             type="checkbox" 
                             checked={termsAccepted}
                             onChange={e => setTermsAccepted(e.target.checked)}
@@ -1780,9 +1895,8 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                         </button>
                         <button
                           type="button"
-                          disabled={!termsAccepted || !signatureName.trim()}
                           onClick={handleSubmitBooking}
-                          className="flex-grow py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-50 text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-all duration-300 shadow-[0_0_15px_rgba(37,99,235,0.3)] cursor-pointer disabled:cursor-not-allowed text-center font-black tracking-widest max-w-xs ml-auto"
+                          className="flex-grow py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-all duration-300 shadow-[0_0_15px_rgba(37,99,235,0.3)] cursor-pointer text-center font-black tracking-widest max-w-xs ml-auto"
                         >
                           Sign & Reserve Booking
                         </button>
