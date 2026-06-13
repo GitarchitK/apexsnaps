@@ -260,7 +260,7 @@ const isValidCoverageZip = (zip: string): boolean => {
   if (isNaN(numericZip)) return false;
   const inDC = (numericZip >= 20000 && numericZip <= 20099) || (numericZip >= 20200 && numericZip <= 20599);
   const inVA = (numericZip >= 20100 && numericZip <= 20199) || (numericZip >= 22000 && numericZip <= 22399);
-  const inMD = (numericZip >= 20700 && numericZip <= 20999);
+  const inMD = (numericZip >= 20700 && numericZip <= 20999) || (numericZip >= 21700 && numericZip <= 21799);
   return inDC || inVA || inMD;
 };
 
@@ -1346,12 +1346,12 @@ export default function BookingWizard({ initialPackageId }: BookingWizardProps) 
                                 <div className="flex flex-col gap-0.5">
                                   <span className="font-bold text-slate-800 uppercase text-[9.5px] tracking-wider text-indigo-600">Virginia (VA)</span>
                                   <span className="text-[10px] font-bold text-slate-700">ZIP: 201xx, 220xx–223xx</span>
-                                  <span className="text-[10px] text-slate-500 leading-tight">Arlington, Alexandria, McLean, Herndon, Reston, Vienna, Fairfax, Great Falls, Tyson's</span>
+                                  <span className="text-[10px] text-slate-500 leading-tight">Arlington, Fairfax, Loudoun, Prince William</span>
                                 </div>
                                 <div className="flex flex-col gap-0.5 border-t sm:border-t-0 sm:border-l border-slate-200/60 pt-1.5 sm:pt-0 sm:pl-2.5">
                                   <span className="font-bold text-slate-800 uppercase text-[9.5px] tracking-wider text-indigo-600">Maryland (MD)</span>
-                                  <span className="text-[10px] font-bold text-slate-700">ZIP: 207xx–209xx</span>
-                                  <span className="text-[10px] text-slate-500 leading-tight">Bethesda, Silver Spring, Rockville, Potomac, Chevy Chase, Gaithersburg, National Harbor</span>
+                                  <span className="text-[10px] font-bold text-slate-700">ZIP: 207xx–209xx, 217xx</span>
+                                  <span className="text-[10px] text-slate-500 leading-tight">Frederick, Montgomery</span>
                                 </div>
                                 <div className="flex flex-col gap-0.5 border-t sm:border-t-0 sm:border-l border-slate-200/60 pt-1.5 sm:pt-0 sm:pl-2.5">
                                   <span className="font-bold text-slate-800 uppercase text-[9.5px] tracking-wider text-indigo-600">Washington DC</span>
